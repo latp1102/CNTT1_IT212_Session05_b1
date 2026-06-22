@@ -1,0 +1,133 @@
+Chọn: B
+Chọn B vì
+Phương án B là prompt tối ưu nhất vì áp dụng đầy đủ tư duy Chain-of-Thought (CoT) và cấu trúc prompt hiệu quả.
+Theo 5 thành phần của Prompt
+Thành phần
+Role (Vai trò): "Java Developer chuyên nghiệp kiêm chuyên gia tài chính"
+Task (Nhiệm vụ): Viết class Java tính thuế TNCN lũy tiến
+Context (Ngữ cảnh): Cung cấp đầy đủ các bậc thuế và quy tắc giảm trừ
+Constraints (Ràng buộc): Java 17, BigDecimal, tránh sai số làm tròn
+Output Format (Định dạng đầu ra): Phân tích → công thức → dry-run → code
+Theo nguyên tắc Chain-of-Thought
+
+Prompt B yêu cầu AI thực hiện tuần tự:
+Xác định thu nhập tính thuế.
+Phân tích từng bậc thuế.
+Dry-run với ví dụ cụ thể.
+Sinh mã nguồn sau khi đã kiểm chứng logic.
+
+Nhờ vậy AI dễ phát hiện lỗi:
+
+Sai công thức giảm trừ.
+Sai ranh giới bậc thuế.
+Sai cách cộng thuế từng phần.
+Sai số do dùng double.
+Loại trừ các phương án còn lại
+Phương án A
+
+Prompt:
+"Hãy viết hàm Java tính thuế thu nhập cá nhân lũy tiến theo biểu thuế Việt Nam hiện hành. Hãy tối ưu nhất."
+Nhược điểm
+Không chỉ định Java version.
+Không yêu cầu BigDecimal.
+Không yêu cầu giải thích từng bước.
+Không có ví dụ kiểm thử.
+Từ "tối ưu nhất" khá mơ hồ.
+=> AI dễ sinh code đúng cú pháp nhưng sai nghiệp vụ.
+Phương án C
+Prompt:
+"Hãy viết một class Java tính thuế TNCN lũy tiến sử dụng Java Stream API song song..."
+Nhược điểm
+Tập trung vào hiệu năng thay vì tính chính xác.
+Thuế lũy tiến là bài toán nghiệp vụ, không phải bài toán xử lý dữ liệu lớn.
+Parallel Stream làm code phức tạp hơn.
+Dễ gây lỗi khi cộng dồn các bậc thuế.
+=> Tối ưu sai mục tiêu.
+Mã nguồn Java hoàn chỉnh
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+public class PersonalIncomeTaxCalculator {
+    private static final BigDecimal PERSONAL_DEDUCTION =
+            new BigDecimal("11000000");
+    private static final BigDecimal DEPENDENT_DEDUCTION =
+            new BigDecimal("4400000");
+    private static final BigDecimal INSURANCE_RATE =
+            new BigDecimal("0.105");
+    public static BigDecimal calculateTax(
+            BigDecimal grossIncome,
+            int dependents,
+            boolean hasInsurance) {
+        BigDecimal insurance = BigDecimal.ZERO;
+        if (hasInsurance) {
+            insurance = grossIncome.multiply(INSURANCE_RATE);
+        }
+        BigDecimal taxableIncome = grossIncome
+                .subtract(PERSONAL_DEDUCTION)
+                .subtract(DEPENDENT_DEDUCTION.multiply(
+                        BigDecimal.valueOf(dependents)))
+                .subtract(insurance);
+        if (taxableIncome.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return calculateProgressiveTax(taxableIncome);
+    }
+
+    private static BigDecimal calculateProgressiveTax(
+            BigDecimal income) {
+        BigDecimal tax = BigDecimal.ZERO;
+        double[] limits = {
+                5_000_000,
+                10_000_000,
+                18_000_000,
+                32_000_000,
+                52_000_000,
+                80_000_000
+        };
+        double[] rates = {
+                0.05,
+                0.10,
+                0.15,
+                0.20,
+                0.25,
+                0.30,
+                0.35
+        };
+        BigDecimal previousLimit = BigDecimal.ZERO;
+        BigDecimal remainingIncome = income;
+        for (int i = 0; i < limits.length; i++) {
+            BigDecimal currentLimit =
+                    BigDecimal.valueOf(limits[i]);
+            BigDecimal bracketAmount =
+                    currentLimit.subtract(previousLimit);
+            if (remainingIncome.compareTo(bracketAmount) > 0) {
+                tax = tax.add(
+                        bracketAmount.multiply(
+                                BigDecimal.valueOf(rates[i]))
+                );
+                remainingIncome =
+                        remainingIncome.subtract(bracketAmount);
+            } else {
+                tax = tax.add(
+                        remainingIncome.multiply(
+                                BigDecimal.valueOf(rates[i]))
+                );
+                return tax.setScale(0, RoundingMode.HALF_UP);
+            }
+            previousLimit = currentLimit;
+        }
+        tax = tax.add(
+                remainingIncome.multiply(
+                        BigDecimal.valueOf(rates[6]))
+        );
+        return tax.setScale(0, RoundingMode.HALF_UP);
+    }
+
+    public static void main(String[] args) {
+        BigDecimal grossIncome =
+                new BigDecimal("30000000");
+        BigDecimal tax =
+                calculateTax(grossIncome, 1, false);
+        System.out.println("Thuế TNCN phải nộp: "
+                + tax + " VND");
+    }
+}
